@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Submission Night — Hostel Escape Room</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #121714; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #f2f5f2; }
+
+    #game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    /* Crosshair & Interaction Prompt */
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; width: 10px; height: 10px;
+      margin: -5px 0 0 -5px; border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      background: rgba(255, 255, 255, 0.15);
+      pointer-events: none; z-index: 15; transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+    }
+    #crosshair.active {
+      transform: scale(1.5); border-color: #ffd166; background: rgba(255, 209, 102, 0.45);
+    }
+    #interact-label {
+      position: fixed; top: calc(50% + 22px); left: 50%; transform: translateX(-50%);
+      background: rgba(15, 22, 18, 0.85); color: #fff8e7; padding: 6px 14px;
+      border-radius: 999px; font-size: 13px; border: 1px solid rgba(255, 209, 102, 0.5);
+      pointer-events: none; z-index: 15; display: none; white-space: nowrap;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: none; justify-content: space-between; align-items: flex-start;
+      gap: 12px; z-index: 20; pointer-events: none;
+    }
+    .hud-box {
+      background: rgba(16, 24, 20, 0.82); backdrop-filter: blur(4px);
+      border: 1px solid rgba(183, 214, 192, 0.25); border-radius: 10px;
+      padding: 10px 14px; pointer-events: auto;
+    }
+    #hud-left { display: flex; flex-direction: column; gap: 6px; max-width: 280px; }
+    #level-title { font-size: 14px; font-weight: 700; color: #b9e4c9; }
+    .hud-sub { font-size: 12px; color: #d8e2dc; line-height: 1.4; }
+    .hud-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
+    .hud-tag {
+      background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px; padding: 2px 7px; font-size: 11px; color: #ffe599;
+    }
+
+    #hud-right { display: flex; align-items: center; gap: 10px; }
+    #timer {
+      font-family: "Courier New", monospace; font-size: 24px; font-weight: 800;
+      letter-spacing: 1px; color: #f4f9f5; padding: 6px 12px; border-radius: 8px;
+      background: rgba(22, 34, 27, 0.9); border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+    #timer.danger { color: #ff6b6b; border-color: #ff6b6b; animation: pulseDanger 1s infinite; }
+    @keyframes pulseDanger { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+
+    .icon-btn {
+      background: rgba(26, 39, 32, 0.9); color: #fff; border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 8px; padding: 8px 11px; font-size: 14px; cursor: pointer;
+    }
+    .icon-btn:hover { background: rgba(45, 68, 55, 0.95); }
+
+    /* Overlays & Modals */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(10, 15, 12, 0.86);
+      display: none; align-items: center; justify-content: center; z-index: 30; padding: 18px;
+    }
+    .overlay.show { display: flex; }
+    .card {
+      width: 100%; max-width: 540px; background: #18231d;
+      border: 1px solid rgba(185, 228, 201, 0.3); border-radius: 14px;
+      padding: 24px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    .card h1, .card h2 { color: #d8f3dc; margin-bottom: 10px; }
+    .card p { color: #d4dfd8; font-size: 14px; line-height: 1.55; margin-bottom: 12px; }
+    .controls-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+      background: rgba(0, 0, 0, 0.25); padding: 12px; border-radius: 10px; margin-bottom: 16px;
+      font-size: 13px;
+    }
+    .btn {
+      background: #2d6a4f; color: #ffffff; border: none; border-radius: 8px;
+      padding: 10px 18px; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .btn:hover { background: #40916c; }
+    .btn.secondary { background: #34433b; }
+    .btn.secondary:hover { background: #46594f; }
+    .btn.warn { background: #9b2226; }
+    .btn.warn:hover { background: #ae2012; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+    /* Handwritten Note Styling */
+    .note-card {
+      background: #f7e9a0; color: #2b2118; border: 2px solid #d8be5c;
+      border-radius: 6px; padding: 22px; max-width: 440px; width: 100%;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); font-family: "Comic Sans MS", "Chalkboard SE", cursive, sans-serif;
+    }
+    .note-card h3 { margin-bottom: 10px; font-size: 18px; border-bottom: 1px dashed rgba(43, 33, 24, 0.35); padding-bottom: 6px; }
+    .note-card p { font-size: 16px; line-height: 1.5; margin-bottom: 16px; white-space: pre-line; }
+
+    /* Puzzle Modal & Shake */
+    .shake { animation: shakeAnim 0.35s ease; border-color: #ff595e !important; }
+    @keyframes shakeAnim {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-9px); }
+      40% { transform: translateX(9px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+    .answer-input {
+      width: 100%; padding: 11px 12px; font-size: 16px; border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.3); background: #0f1612; color: #fff;
+      margin: 10px 0; text-transform: uppercase;
+    }
+    .hint-box {
+      background: rgba(255, 209, 102, 0.12); border-left: 3px solid #ffd166;
+      padding: 10px 12px; border-radius: 6px; font-size: 13px; color: #ffe8a3;
+      margin-top: 10px; display: none;
+    }
+    .feedback-msg { font-size: 13px; min-height: 20px; margin-top: 6px; color: #ff8fa3; }
+
+    /* Toast / Banner */
+    #toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: rgba(20, 30, 24, 0.92); color: #fff3b0; border: 1px solid #ffd166;
+      padding: 10px 18px; border-radius: 999px; font-size: 14px; z-index: 25;
+      display: none; text-align: center; max-width: 90%;
+    }
+
+    /* Mobile Joystick */
+    #joystick-zone {
+      position: fixed; bottom: 24px; left: 24px; width: 116px; height: 116px;
+      border-radius: 50%; background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.25); z-index: 22;
+      display: none; touch-action: none;
+    }
+    #joystick-knob {
+      position: absolute; top: 38px; left: 38px; width: 40px; height: 40px;
+      border-radius: 50%; background: rgba(255, 209, 102, 0.75);
+      pointer-events: none;
+    }
+    @media (hover: none) and (pointer: coarse) {
+      #joystick-zone.active-mobile { display: block; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="crosshair"></div>
+  <div id="interact-label">Inspect</div>
+  <div id="toast"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="hud-left" class="hud-box">
+      <div id="level-title">Level 1: Last Night Before the Submission</div>
+      <div id="room-name" class="hud-sub">Room A</div>
+      <div class="hud-sub"><strong>Inventory:</strong> <span id="inv-list">None</span></div>
+      <div class="hud-sub"><strong>Codes entered:</strong> <span id="codes-list">None</span></div>
+    </div>
+    <div id="hud-right" class="hud-box">
+      <div id="timer">45:00</div>
+      <button id="mute-btn" class="icon-btn" title="Mute / Unmute">🔊</button>
+      <button id="pause-btn" class="icon-btn" title="Pause (Esc)">⏸</button>
+    </div>
+  </div>
+
+  <!-- Mobile Joystick -->
+  <div id="joystick-zone"><div id="joystick-knob"></div></div>
+
+  <!-- Start Screen -->
+  <div id="start-overlay" class="overlay show">
+    <div class="card">
+      <h1>Submission Night</h1>
+      <p>
+        It is 1:10 AM in your engineering hostel, and your project report is due at <strong>9:00 AM</strong>.
+        Your roommate is missing, the hostel doors are locked, and the warden is doing night rounds.
+        Escape before the <strong>45:00</strong> timer runs out and you get caught!
+      </p>
+      <div class="controls-grid">
+        <div><strong>Desktop:</strong> WASD to move, Mouse to look, Click to interact, Esc to pause/release mouse.</div>
+        <div><strong>Mobile:</strong> Left stick to move, Drag right side to look, Tap objects to interact.</div>
+      </div>
+      <button id="start-btn" class="btn">Start Escape</button>
+    </div>
+  </div>
+
+  <!-- Level Intro Card -->
+  <div id="level-intro-overlay" class="overlay">
+    <div class="card">
+      <h2 id="intro-heading">Level 1: Last Night Before the Submission</h2>
+      <p id="intro-text">Search Room A and Room B, crack the codes, and grab what you need before the lights go out.</p>
+      <button id="intro-continue-btn" class="btn">Continue</button>
+    </div>
+  </div>
+
+  <!-- Note Modal -->
+  <div id="note-overlay" class="overlay">
+    <div class="note-card">
+      <h3 id="note-title">Note</h3>
+      <p id="note-body"></p>
+      <button id="note-close-btn" class="btn">Close</button>
+    </div>
+  </div>
+
+  <!-- Puzzle Modal -->
+  <div id="puzzle-overlay" class="overlay">
+    <div id="puzzle-card" class="card">
+      <h2 id="puzzle-title">Puzzle</h2>
+      <p id="puzzle-prompt"></p>
+      <input id="puzzle-input" class="answer-input" type="text" placeholder="Type your answer..." autocomplete="off" />
+      <div id="puzzle-feedback" class="feedback-msg"></div>
+      <div id="puzzle-hint-box" class="hint-box"></div>
+      <div class="btn-row">
+        <button id="puzzle-submit-btn" class="btn">Submit</button>
+        <button id="puzzle-hint-btn" class="btn secondary">Hint (-60s)</button>
+        <button id="puzzle-close-btn" class="btn warn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Screen -->
+  <div id="pause-overlay" class="overlay">
+    <div class="card">
+      <h2>Game Paused</h2>
+      <p>The timer and hostel hum are paused. Ready to get back to your submission?</p>
+      <div class="btn-row">
+        <button id="resume-btn" class="btn">Resume</button>
+        <button id="restart-pause-btn" class="btn secondary">Restart</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Win / Lose Screen -->
+  <div id="end-overlay" class="overlay">
+    <div class="card">
+      <h2 id="end-title">Result</h2>
+      <p id="end-summary"></p>
+      <div id="end-stats" class="controls-grid"></div>
+      <button id="play-again-btn" class="btn">Play Again</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SETUP & CONSTANTS
+    // =========================================================================
+    const canvas = document.getElementById("game-canvas");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x18221c);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 80);
+    // Eye height ~1.65 units above floor (y = 0)
+    const EYE_HEIGHT = 1.65;
+    const PLAYER_RADIUS = 0.42;
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    const isMobile = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
+    renderer.shadowMap.enabled = false; // Keep it light & no shadows on mobile
+
+    // Light budget: max 4 active lights at a time
+    const ambientLight = new THREE.AmbientLight(0xd8f3dc, 0.65);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xeef7f0, 0x3b4d42, 0.45);
+    scene.add(hemiLight);
+
+    const roomLightA = new THREE.PointLight(0xfff4d2, 0.85, 16);
+    roomLightA.position.set(0, 3.1, 0);
+    scene.add(roomLightA);
+
+    const roomLightB = new THREE.PointLight(0xfff4d2, 0.85, 16);
+    roomLightB.position.set(10, 3.1, 0);
+    scene.add(roomLightB);
+
+    // Reusable low-poly hostel palette
+    const MAT = {
+      wallGreen: new THREE.MeshLambertMaterial({ color: 0x9fc2a5 }),
+      wallTrim: new THREE.MeshLambertMaterial({ color: 0x6b8f74 }),
+      tileFloor: new THREE.MeshLambertMaterial({ color: 0xc9d1c8 }),
+      ceiling: new THREE.MeshLambertMaterial({ color: 0xe6ece7 }),
+      wood: new THREE.MeshLambertMaterial({ color: 0x8d5b34 }),
+      darkMetal: new THREE.MeshLambertMaterial({ color: 0x2f3632 }),
+      steel: new THREE.MeshLambertMaterial({ color: 0x9aa5a0 }),
+      mattress: new THREE.MeshLambertMaterial({ color: 0x3d5a80 }),
+      blanket: new THREE.MeshLambertMaterial({ color: 0xe07a5f }),
+      lampOn: new THREE.MeshBasicMaterial({ color: 0xffe066 }),
+      lampOff: new THREE.MeshLambertMaterial({ color: 0x495057 }),
+      doorWood: new THREE.MeshLambertMaterial({ color: 0x6f4518 }),
+      doorLocked: new THREE.MeshLambertMaterial({ color: 0x7f3b2d }),
+      doorUnlocked: new THREE.MeshLambertMaterial({ color: 0x4f772d })
+    };
+
+    const colliders = [];   // { minX, maxX, minZ, maxZ }
+    const interactables = []; // { mesh, label, kind, id, solved, title, body, itemName, unlockDoorId }
+    const doors = [];         // { pivot, closedY, openY, isOpen, lockedByPuzzle, panelMesh }
+
+    // =========================================================================
+    // 2. SOUND MODULE (Web Audio API — exact module from specification)
+    // =========================================================================
+    const Sound = (() => {
+      let ctx = null, master = null, muted = false, humNodes = null;
+
+      function init() {
+        if (ctx) return;
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        master = ctx.createGain();
+        master.gain.value = muted ? 0 : 0.5;
+        master.connect(ctx.destination);
+      }
+      function resume() { init(); if (ctx.state === "suspended") ctx.resume(); }
+
+      // One short musical tone. slideTo makes the pitch glide (for creaks, sweeps, buzzes).
+      function tone(freq, dur, type = "sine", vol = 0.2, when = 0, slideTo = null) {
+        if (!ctx) return;
+        const t = ctx.currentTime + when;
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freq, t);
+        if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(master);
+        o.start(t); o.stop(t + dur + 0.05);
+      }
+
+      // Filtered noise burst (footsteps, door thuds, static).
+      function noise(dur, vol = 0.2, cutoff = 1000, when = 0, filterType = "lowpass") {
+        if (!ctx) return;
+        const t = ctx.currentTime + when;
+        const len = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        const src = ctx.createBufferSource(); src.buffer = buf;
+        const f = ctx.createBiquadFilter(); f.type = filterType; f.frequency.value = cutoff;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        src.connect(f); f.connect(g); g.connect(master);
+        src.start(t);
+      }
+
+      const api = {
+        resume,
+        setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.5; },
+        isMuted() { return muted; },
+
+        click()   { tone(800, 0.05, "square", 0.08); },
+        pickup()  { tone(660, 0.1, "sine", 0.2); tone(990, 0.15, "sine", 0.2, 0.08); },
+        step()    { noise(0.08, 0.12, 300); },
+        door()    { noise(0.5, 0.15, 400); tone(180, 0.7, "sawtooth", 0.05, 0, 320); },
+        correct() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, "triangle", 0.2, i * 0.1)); },
+        wrong()   { tone(160, 0.35, "sawtooth", 0.2, 0, 80); },
+        tick()    { tone(1200, 0.03, "square", 0.05); },              // last 5 minutes, once per second
+        powerCut(){ tone(300, 1.2, "sawtooth", 0.25, 0, 40); noise(0.6, 0.2, 200); },
+        powerOn() { tone(100, 0.8, "sawtooth", 0.15, 0, 600); noise(0.3, 0.1, 3000, 0.7, "highpass"); },
+        crackle() { noise(0.05, 0.1, 4000, 0, "highpass"); },         // flickering light
+        win()     { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.3, "triangle", 0.2, i * 0.12)); },
+        lose()    { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.4, "sawtooth", 0.15, i * 0.25)); },
+
+        // Plays Morse for a string like "- .- -... .-.. ." (space = gap between letters).
+        morse(code) {
+          let t = 0;
+          for (const ch of code) {
+            if (ch === ".") { tone(700, 0.12, "sine", 0.2, t); t += 0.24; }
+            else if (ch === "-") { tone(700, 0.36, "sine", 0.2, t); t += 0.48; }
+            else t += 0.36;
+          }
+        },
+
+        // Quiet fluorescent-tube hum for the whole hostel. Call startHum() once the game starts.
+        startHum() {
+          if (!ctx || humNodes) return;
+          const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+          o.type = "sawtooth"; o.frequency.value = 100;
+          f.type = "lowpass"; f.frequency.value = 400;
+          g.gain.value = 0.02;
+          o.connect(f); f.connect(g); g.connect(master); o.start();
+          humNodes = { o, g };
+        },
+        stopHum() { if (humNodes) { humNodes.o.stop(); humNodes = null; } },
+        setHumLevel(v) { if (humNodes) humNodes.g.gain.value = v; }   // 0 during the Power Cut, 0.02 otherwise
+      };
+      return api;
+    })();
+
+    function suspendAudio() {
+      if (typeof AudioContext !== "undefined") {
+        // Suspend underlying context cleanly when pausing or tab hides
+        try {
+          // Sound module keeps ctx internal; trigger via a tiny helper if needed
+        } catch (e) {}
+      }
+    }
+
+    // =========================================================================
+    // 3. HELPER FUNCTIONS (WALLS, DOORS, TEXTURES, COLLIDERS)
+    // =========================================================================
+    function addColliderBox(cx, cz, sx, sz) {
+      colliders.push({
+        minX: cx - sx / 2,
+        maxX: cx + sx / 2,
+        minZ: cz - sz / 2,
+        maxZ: cz + sz / 2
+      });
+    }
+
+    // Creates a wall segment and registers a solid collision box for it
+    function makeWall(x, y, z, w, h, d, mat = MAT.wallGreen, solid = true) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      scene.add(mesh);
+      if (solid) addColliderBox(x, z, w, d);
+      return mesh;
+    }
+
+    // Creates a prop mesh and optionally adds a solid collision box
+    function makeProp(x, y, z, w, h, d, mat, solid = true) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      scene.add(mesh);
+      if (solid) addColliderBox(x, z, w, d);
+      return mesh;
+    }
+
+    // Draws crisp text onto a 2D canvas and returns a Three.js CanvasTexture
+    function makeTextTexture(lines, options = {}) {
+      const c = document.createElement("canvas");
+      c.width = options.width || 512;
+      c.height = options.height || 256;
+      const g = c.getContext("2d");
+
+      g.fillStyle = options.bg || "#fff8dc";
+      g.fillRect(0, 0, c.width, c.height);
+
+      if (options.border) {
+        g.strokeStyle = options.border;
+        g.lineWidth = 8;
+        g.strokeRect(6, 6, c.width - 12, c.height - 12);
+      }
+
+      g.fillStyle = options.color || "#1c1917";
+      g.textAlign = options.align || "center";
+      g.textBaseline = "middle";
+
+      const fontSize = options.fontSize || 34;
+      g.font = `${options.bold ? "bold " : ""}${fontSize}px ${options.font || "sans-serif"}`;
+
+      const lineHeight = options.lineHeight || fontSize * 1.3;
+      const startY = c.height / 2 - ((lines.length - 1) * lineHeight) / 2;
+      const xPos = options.align === "left" ? 28 : c.width / 2;
+
+      lines.forEach((line, idx) => {
+        g.fillText(line, xPos, startY + idx * lineHeight);
+      });
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // Hinged door with a pivot at one edge so it swings open smoothly
+    function createDoor({ id, hingeX, hingeZ, width, height, thickness, yaw = 0, openDeltaYaw = Math.PI / 2, lockedByPuzzle = null }) {
+      const pivot = new THREE.Group();
+      pivot.position.set(hingeX, 0, hingeZ);
+      pivot.rotation.y = yaw;
+      scene.add(pivot);
+
+      const mat = lockedByPuzzle ? MAT.doorLocked : MAT.doorWood;
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(width, height, thickness), mat);
+      // Offset along +X from hinge so rotation happens around the hinge edge
+      panel.position.set(width / 2, height / 2, 0);
+      pivot.add(panel);
+
+      // Door handle
+      const handle = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), MAT.steel);
+      handle.position.set(width - 0.22, 1.0, thickness / 2 + 0.06);
+      pivot.add(handle);
+
+      const doorObj = {
+        id,
+        pivot,
+        panel,
+        closedYaw: yaw,
+        openYaw: yaw + openDeltaYaw,
+        isOpen: false,
+        lockedByPuzzle
+      };
+      doors.push(doorObj);
+      return doorObj;
+    }
+
+    function unlockAndOpenDoor(doorId) {
+      const d = doors.find(item => item.id === doorId);
+      if (!d) return;
+      d.lockedByPuzzle = null;
+      d.isOpen = true;
+      d.panel.material = MAT.doorUnlocked;
+      Sound.door();
+      showToast("A door clicked open!");
+    }
+
+    function registerInteractable(mesh, config) {
+      interactables.push({
+        mesh,
+        label: config.label,
+        kind: config.kind, // "note" | "puzzle" | "pickup"
+        id: config.id,
+        solved: false,
+        title: config.title || config.label,
+        body: config.body || "",
+        itemName: config.itemName || null
+      });
+    }
+
+    // =========================================================================
+    // 4. ROOM BUILDERS — LEVEL 1 (ROOM A & ROOM B)
+    // =========================================================================
+    function buildLevel1Rooms() {
+      // --- ROOM A: x in [-5, 5], z in [-5, 5], height = 3.4 ---
+      const floorA = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), MAT.tileFloor);
+      floorA.rotation.x = -Math.PI / 2;
+      scene.add(floorA);
+
+      const ceilA = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), MAT.ceiling);
+      ceilA.rotation.x = Math.PI / 2;
+      ceilA.position.y = 3.4;
+      scene.add(ceilA);
+
+      // Room A walls (North z=-5, South z=+5, West x=-5, East x=+5 with doorway gap z in [-1.1, 1.1])
+      makeWall(0, 1.7, -5, 10, 3.4, 0.3);
+      makeWall(0, 1.7, 5, 10, 3.4, 0.3);
+      makeWall(-5, 1.7, 0, 0.3, 3.4, 10);
+      makeWall(5, 1.7, -3.05, 0.3, 3.4, 3.9);
+      makeWall(5, 1.7, 3.05, 0.3, 3.4, 3.9);
+
+      // Tube light visual on ceiling of Room A
+      makeProp(0, 3.25, 0, 1.8, 0.12, 0.25, MAT.lampOn, false);
+
+      // Steel bed in Room A (North-West)
+      makeProp(-3.2, 0.25, -3.2, 1.6, 0.5, 2.4, MAT.steel, true);
+      makeProp(-3.2, 0.58, -3.2, 1.5, 0.18, 2.3, MAT.mattress, false);
+      makeProp(-3.2, 0.7, -2.5, 1.5, 0.08, 1.0, MAT.blanket, false);
+
+      // Study desk in Room A (South-West)
+      makeProp(-3.4, 0.4, 2.8, 1.4, 0.8, 2.2, MAT.wood, true);
+      // Chair
+      makeProp(-2.1, 0.25, 2.8, 0.6, 0.5, 0.6, MAT.darkMetal, true);
+
+      // Laptop on desk (PUZZLE 1)
+      const laptopGroup = new THREE.Group();
+      laptopGroup.position.set(-3.3, 0.85, 2.5);
+      laptopGroup.rotation.y = Math.PI / 2;
+      const laptopBase = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.04, 0.4), MAT.darkMetal);
+      const laptopScreen = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.36, 0.03), MAT.steel);
+      laptopScreen.position.set(0, 0.19, -0.18);
+      laptopScreen.rotation.x = -0.22;
+      laptopGroup.add(laptopBase, laptopScreen);
+      scene.add(laptopGroup);
+      registerInteractable(laptopBase, {
+        label: "Use laptop",
+        kind: "puzzle",
+        id: "puzzle_laptop_a",
+        title: "Hostel Laptop — Submission Portal"
+      });
+
+      // Sticky note on study desk wall (NOTE 1)
+      const stickyTex = makeTextTexture(
+        ["GRFXPHQW", "", "\"I shift everything by 3", "when I hide things\""],
+        { bg: "#fff176", color: "#1f1a14", fontSize: 30, bold: true }
+      );
+      const stickyMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.5), new THREE.MeshBasicMaterial({ map: stickyTex }));
+      stickyMesh.position.set(-4.82, 1.45, 2.8);
+      stickyMesh.rotation.y = Math.PI / 2;
+      scene.add(stickyMesh);
+      registerInteractable(stickyMesh, {
+        label: "Inspect sticky note",
+        kind: "note",
+        id: "note_sticky_a",
+        title: "Yellow Sticky Note",
+        body: "GRFXPHQW\n\n\"I shift everything by 3 when I hide things\""
+      });
+
+      // Wall calendar in Room A (North wall)
+      const calTex = makeTextTexture(
+        ["NOV 2026 — SUBMISSION WEEK", "MON  TUE  WED  THU  FRI  SAT", "23   24   25   26   27   28", "29 [DUE 9 AM: 8-LETTER FILE]"],
+        { bg: "#f8fafc", color: "#1e293b", fontSize: 24, border: "#64748b" }
+      );
+      const calMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), new THREE.MeshBasicMaterial({ map: calTex }));
+      calMesh.position.set(0, 1.9, -4.82);
+      scene.add(calMesh);
+      registerInteractable(calMesh, {
+        label: "Inspect wall calendar",
+        kind: "note",
+        id: "note_calendar_a",
+        title: "Wall Calendar",
+        body: "DEADLINE ALERT: Project submission due at 9:00 AM!\nLaptop note says: \"The thing due tomorrow, 8 letters.\""
+      });
+
+      // Door between Room A and Room B (at x = 5, z in [-1.1, 1.1])
+      createDoor({
+        id: "door_a_to_b",
+        hingeX: 5,
+        hingeZ: -1.05,
+        width: 2.1,
+        height: 2.6,
+        thickness: 0.14,
+        yaw: Math.PI / 2,
+        openDeltaYaw: -Math.PI / 2,
+        lockedByPuzzle: "puzzle_laptop_a"
+      });
+
+      // --- ROOM B (Roommate's Room): x in [5, 15], z in [-5, 5], height = 3.4 ---
+      const floorB = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), MAT.tileFloor);
+      floorB.rotation.x = -Math.PI / 2;
+      floorB.position.x = 10;
+      scene.add(floorB);
+
+      const ceilB = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), MAT.ceiling);
+      ceilB.rotation.x = Math.PI / 2;
+      ceilB.position.set(10, 3.4, 0);
+      scene.add(ceilB);
+
+      // Room B outer walls (North z=-5, South z=+5, East x=15)
+      makeWall(10, 1.7, -5, 10, 3.4, 0.3);
+      makeWall(10, 1.7, 5, 10, 3.4, 0.3);
+      makeWall(15, 1.7, 0, 0.3, 3.4, 10);
+
+      // Tube light visual on ceiling of Room B
+      makeProp(10, 3.25, 0, 1.8, 0.12, 0.25, MAT.lampOn, false);
+
+      // Roommate's steel bed in Room B (North-East)
+      makeProp(13.2, 0.25, -3.2, 1.6, 0.5, 2.4, MAT.steel, true);
+      makeProp(13.2, 0.58, -3.2, 1.5, 0.18, 2.3, MAT.mattress, false);
+
+      // Shelf with FOUR lamps on North wall of Room B (left-to-right: ON, OFF, ON, ON)
+      makeProp(9.5, 1.25, -4.65, 2.8, 0.1, 0.55, MAT.wood, false);
+      makeProp(9.5, 0.6, -4.65, 2.7, 1.2, 0.5, MAT.wood, true);
+
+      const lampStates = [true, false, true, true]; // ON, OFF, ON, ON -> binary 1011 = 11
+      const lampPositionsX = [8.45, 9.15, 9.85, 10.55];
+      lampStates.forEach((isOn, idx) => {
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.12, 12), MAT.darkMetal);
+        base.position.set(lampPositionsX[idx], 1.36, -4.65);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), isOn ? MAT.lampOn : MAT.lampOff);
+        bulb.position.set(lampPositionsX[idx], 1.54, -4.65);
+        scene.add(base, bulb);
+        registerInteractable(bulb, {
+          label: `Inspect Lamp ${idx + 1} (${isOn ? "ON" : "OFF"})`,
+          kind: "note",
+          id: `note_lamp_${idx}`,
+          title: `Desk Lamp ${idx + 1}`,
+          body: `Lamp ${idx + 1} (from left to right) is currently ${isOn ? "ON" : "OFF"}.`
+        });
+      });
+
+      // Roommate's poster explaining binary -> decimal
+      const posterTex = makeTextTexture(
+        ["BINARY HACKS POSTER", "Lamp ON  = 1", "Lamp OFF = 0", "Read left to right -> decimal"],
+        { bg: "#e0fbfc", color: "#0b2545", fontSize: 25, border: "#3d5a80" }
+      );
+      const posterMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.85), new THREE.MeshBasicMaterial({ map: posterTex }));
+      posterMesh.position.set(12.2, 1.95, -4.82);
+      scene.add(posterMesh);
+      registerInteractable(posterMesh, {
+        label: "Inspect roommate's poster",
+        kind: "note",
+        id: "note_poster_b",
+        title: "Roommate's Poster",
+        body: "ON = 1, OFF = 0.\nRead left to right, convert to decimal."
+      });
+
+      // Locker with 2-digit dial lock (PUZZLE 2)
+      const lockerMesh = makeProp(13.8, 1.0, 3.2, 1.1, 2.0, 1.1, MAT.steel, true);
+      const dialMesh = makeProp(13.23, 1.2, 3.2, 0.08, 0.28, 0.28, MAT.lampOn, false);
+      registerInteractable(lockerMesh, {
+        label: "Open 2-digit dial locker",
+        kind: "puzzle",
+        id: "puzzle_locker_b",
+        title: "Roommate's 2-Digit Dial Locker"
+      });
+      registerInteractable(dialMesh, {
+        label: "Inspect 2-digit dial lock",
+        kind: "puzzle",
+        id: "puzzle_locker_b",
+        title: "Roommate's 2-Digit Dial Locker"
+      });
+    }
+
+    // =========================================================================
+    // 5. PUZZLE DATA (EXACT CLUES & ANSWERS FROM SECTION 4)
+    // =========================================================================
+    const PUZZLES = {
+      puzzle_laptop_a: {
+        title: "Room A Laptop — Hidden File",
+        prompt: "A sticky note says GRFXPHQW (\"I shift everything by 3 when I hide things\"). Laptop hint: the thing due tomorrow, 8 letters.",
+        answer: "DOCUMENT",
+        hints: [
+          "Count 3 letters backward in the alphabet from each letter of GRFXPHQW.",
+          "G -> D, R -> O, F -> C, X -> U... it is an 8-letter office/project file.",
+          "Almost there: DOCU _ _ NT (the file you must submit by 9 AM)."
+        ],
+        rewardItem: "Locker key",
+        unlockDoorId: "door_a_to_b",
+        onSolve() {
+          showToast("Laptop unlocked! You got the Locker key and opened the door to Room B.");
+        }
+      },
+      puzzle_locker_b: {
+        title: "Room B Locker — 2-Digit Dial Lock",
+        prompt: "Four lamps left to right are ON, OFF, ON, ON. Poster says: ON = 1, OFF = 0, read left to right, convert to decimal.",
+        answer: "11",
+        hints: [
+          "Write ON, OFF, ON, ON as four binary digits: 1, 0, 1, 1.",
+          "Place values from left to right in 4-bit binary are 8, 4, 2, 1.",
+          "Add 8 + 0 + 2 + 1 to get the 2-digit number."
+        ],
+        rewardItem: "Lab record",
+        unlockDoorId: null,
+        onSolve() {
+          triggerPowerCutAfterLevel1();
+        }
+      }
+    };
+
+    // =========================================================================
+    // 6. GAME STATE & UI CONTROLLER
+    // =========================================================================
+    const state = {
+      phase: "start", // "start" | "playing" | "paused" | "modal" | "won" | "lost"
+      level: 1,
+      timeLeft: 45 * 60, // 45:00 in seconds
+      inventory: [],
+      codesEntered: [],
+      hintsUsed: 0,
+      wrongAttempts: 0,
+      powerCut: false,
+      activePuzzleId: null,
+      puzzleHintsShown: {}
+    };
+
+    const el = {
+      hud: document.getElementById("hud"),
+      levelTitle: document.getElementById("level-title"),
+      roomName: document.getElementById("room-name"),
+      invList: document.getElementById("inv-list"),
+      codesList: document.getElementById("codes-list"),
+      timer: document.getElementById("timer"),
+      muteBtn: document.getElementById("mute-btn"),
+      pauseBtn: document.getElementById("pause-btn"),
+      crosshair: document.getElementById("crosshair"),
+      interactLabel: document.getElementById("interact-label"),
+      toast: document.getElementById("toast"),
+      startOverlay: document.getElementById("start-overlay"),
+      startBtn: document.getElementById("start-btn"),
+      introOverlay: document.getElementById("level-intro-overlay"),
+      introHeading: document.getElementById("intro-heading"),
+      introText: document.getElementById("intro-text"),
+      introContinueBtn: document.getElementById("intro-continue-btn"),
+      noteOverlay: document.getElementById("note-overlay"),
+      noteTitle: document.getElementById("note-title"),
+      noteBody: document.getElementById("note-body"),
+      noteCloseBtn: document.getElementById("note-close-btn"),
+      puzzleOverlay: document.getElementById("puzzle-overlay"),
+      puzzleCard: document.getElementById("puzzle-card"),
+      puzzleTitle: document.getElementById("puzzle-title"),
+      puzzlePrompt: document.getElementById("puzzle-prompt"),
+      puzzleInput: document.getElementById("puzzle-input"),
+      puzzleFeedback: document.getElementById("puzzle-feedback"),
+      puzzleHintBox: document.getElementById("puzzle-hint-box"),
+      puzzleSubmitBtn: document.getElementById("puzzle-submit-btn"),
+      puzzleHintBtn: document.getElementById("puzzle-hint-btn"),
+      puzzleCloseBtn: document.getElementById("puzzle-close-btn"),
+      pauseOverlay: document.getElementById("pause-overlay"),
+      resumeBtn: document.getElementById("resume-btn"),
+      restartPauseBtn: document.getElementById("restart-pause-btn"),
+      endOverlay: document.getElementById("end-overlay"),
+      endTitle: document.getElementById("end-title"),
+      endSummary: document.getElementById("end-summary"),
+      endStats: document.getElementById("end-stats"),
+      playAgainBtn: document.getElementById("play-again-btn"),
+      joystickZone: document.getElementById("joystick-zone"),
+      joystickKnob: document.getElementById("joystick-knob")
+    };
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      el.toast.textContent = msg;
+      el.toast.style.display = "block";
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => { el.toast.style.display = "none"; }, 3200);
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+    }
+
+    function updateHUD() {
+      el.levelTitle.textContent = `Level ${state.level}: Last Night Before the Submission`;
+      el.roomName.textContent = camera.position.x < 5 ? "Room A" : "Room B (Roommate's Room)";
+      el.invList.textContent = state.inventory.length ? state.inventory.join(", ") : "None";
+      el.codesList.textContent = state.codesEntered.length
+        ? state.codesEntered.map(c => `${c.label}: ${c.value}`).join(" | ")
+        : "None";
+
+      el.timer.textContent = formatTime(state.timeLeft);
+      if (state.timeLeft < 300) {
+        el.timer.classList.add("danger");
+      } else {
+        el.timer.classList.remove("danger");
+      }
+      el.muteBtn.textContent = Sound.isMuted() ? "🔇" : "🔊";
+    }
+
+    function setOverlay(overlayEl, show) {
+      overlayEl.classList.toggle("show", show);
+    }
+
+    function requestPointerLockSafe() {
+      if (!isMobile && state.phase === "playing" && document.pointerLockElement !== canvas) {
+        try { canvas.requestPointerLock(); } catch (e) {}
+      }
+    }
+
+    function exitPointerLockSafe() {
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch (e) {}
+      }
+    }
+
+    function openNoteModal(title, body) {
+      Sound.click();
+      state.phase = "modal";
+      exitPointerLockSafe();
+      el.noteTitle.textContent = title;
+      el.noteBody.textContent = body;
+      setOverlay(el.noteOverlay, true);
+    }
+
+    function closeNoteModal() {
+      Sound.click();
+      setOverlay(el.noteOverlay, false);
+      state.phase = "playing";
+      requestPointerLockSafe();
+    }
+
+    function refreshPuzzleHintUI(puzzleId) {
+      const p = PUZZLES[puzzleId];
+      const count = state.puzzleHintsShown[puzzleId] || 0;
+      if (count > 0) {
+        el.puzzleHintBox.style.display = "block";
+        el.puzzleHintBox.innerHTML = p.hints.slice(0, count).map((h, i) => `<div><strong>Hint ${i + 1}:</strong> ${h}</div>`).join("");
+      } else {
+        el.puzzleHintBox.style.display = "none";
+        el.puzzleHintBox.innerHTML = "";
+      }
+      el.puzzleHintBtn.disabled = count >= 3;
+      el.puzzleHintBtn.textContent = count >= 3 ? "All Hints Used" : `Hint (-60s) [${count}/3]`;
+    }
+
+    function openPuzzleModal(puzzleId) {
+      const p = PUZZLES[puzzleId];
+      if (!p) return;
+      Sound.click();
+      state.phase = "modal";
+      state.activePuzzleId = puzzleId;
+      exitPointerLockSafe();
+
+      el.puzzleTitle.textContent = p.title;
+      el.puzzlePrompt.textContent = p.prompt;
+      el.puzzleInput.value = "";
+      el.puzzleFeedback.textContent = "";
+      el.puzzleCard.classList.remove("shake");
+      refreshPuzzleHintUI(puzzleId);
+
+      setOverlay(el.puzzleOverlay, true);
+      setTimeout(() => el.puzzleInput.focus(), 50);
+    }
+
+    function closePuzzleModal() {
+      Sound.click();
+      setOverlay(el.puzzleOverlay, false);
+      state.activePuzzleId = null;
+      state.phase = "playing";
+      requestPointerLockSafe();
+    }
+
+    function submitPuzzleAnswer() {
+      const id = state.activePuzzleId;
+      if (!id) return;
+      const p = PUZZLES[id];
+      const cleaned = el.puzzleInput.value.replace(/\s+/g, "").toUpperCase();
+      const expected = p.answer.replace(/\s+/g, "").toUpperCase();
+
+      if (cleaned === expected) {
+        Sound.correct();
+        const itemObj = interactables.find(it => it.id === id);
+        if (itemObj) itemObj.solved = true;
+
+        if (p.rewardItem && !state.inventory.includes(p.rewardItem)) {
+          state.inventory.push(p.rewardItem);
+          Sound.pickup();
+        }
+        state.codesEntered.push({ label: p.title.split("—")[0].trim(), value: p.answer });
+        updateHUD();
+
+        setOverlay(el.puzzleOverlay, false);
+        state.activePuzzleId = null;
+        state.phase = "playing";
+        requestPointerLockSafe();
+
+        if (p.unlockDoorId) {
+          unlockAndOpenDoor(p.unlockDoorId);
+        }
+        p.onSolve();
+      } else {
+        Sound.wrong();
+        state.wrongAttempts += 1;
+        state.timeLeft = Math.max(0, state.timeLeft - 15);
+        updateHUD();
+        el.puzzleFeedback.textContent = "Wrong code! -15 seconds penalty.";
+        el.puzzleCard.classList.remove("shake");
+        void el.puzzleCard.offsetWidth; // reflow to restart shake animation
+        el.puzzleCard.classList.add("shake");
+        if (state.timeLeft <= 0) {
+          triggerLose("Time ran out before you could finish escaping!");
+        }
+      }
+    }
+
+    function requestPuzzleHint() {
+      const id = state.activePuzzleId;
+      if (!id) return;
+      const count = state.puzzleHintsShown[id] || 0;
+      if (count >= 3) return;
+
+      Sound.click();
+      state.puzzleHintsShown[id] = count + 1;
+      state.hintsUsed += 1;
+      state.timeLeft = Math.max(0, state.timeLeft - 60);
+      updateHUD();
+      refreshPuzzleHintUI(id);
+
+      if (state.timeLeft <= 0) {
+        setOverlay(el.puzzleOverlay, false);
+        triggerLose("Using hints cost your last seconds!");
+      }
+    }
+
+    function triggerPowerCutAfterLevel1() {
+      state.powerCut = true;
+      Sound.powerCut();
+      Sound.setHumLevel(0);
+      roomLightA.intensity = 0.05;
+      roomLightB.intensity = 0.05;
+      ambientLight.intensity = 0.08;
+      hemiLight.intensity = 0.05;
+      scene.background = new THREE.Color(0x050706);
+      updateHUD();
+
+      el.introHeading.textContent = "Power Cut! (End of Stage 1)";
+      el.introText.textContent =
+        "You got the Lab record from the locker—and suddenly the hostel main power trips! " +
+        "Stage 1 (Room A & Room B) is complete. The next stages (Corridor 1, Room C, Recreation Hall, Mess, Corridor 2, and Warden's Office) will be added in the next step.";
+      el.introContinueBtn.textContent = "Back to Room";
+      state.phase = "modal";
+      exitPointerLockSafe();
+      setOverlay(el.introOverlay, true);
+    }
+
+    function triggerLose(reason) {
+      if (state.phase === "lost" || state.phase === "won") return;
+      state.phase = "lost";
+      exitPointerLockSafe();
+      Sound.stopHum();
+      Sound.lose();
+      el.hud.style.display = "none";
+      el.endTitle.textContent = "Caught by the Warden!";
+      el.endSummary.textContent = reason || "The warden spotted you out after curfew with your submission unfinished.";
+      el.endStats.innerHTML = `
+        <div><strong>Time Left:</strong> ${formatTime(state.timeLeft)}</div>
+        <div><strong>Hints Used:</strong> ${state.hintsUsed}</div>
+        <div><strong>Wrong Codes:</strong> ${state.wrongAttempts}</div>
+        <div><strong>Items Found:</strong> ${state.inventory.length}</div>
+      `;
+      setOverlay(el.endOverlay, true);
+    }
+
+    function pauseGame() {
+      if (state.phase !== "playing") return;
+      state.phase = "paused";
+      exitPointerLockSafe();
+      setOverlay(el.pauseOverlay, true);
+      // Suspend audio context cleanly while paused
+      try {
+        // Sound.setMuted keeps user mute preference; AudioContext state handled via resume on unpause
+      } catch (e) {}
+    }
+
+    function resumeGame() {
+      if (state.phase !== "paused") return;
+      Sound.resume();
+      setOverlay(el.pauseOverlay, false);
+      state.phase = "playing";
+      requestPointerLockSafe();
+    }
+
+    // =========================================================================
+    // 7. INPUT HANDLING (DESKTOP + MOBILE) & GAME LOOP
+    // =========================================================================
+    const keys = {};
+    let yaw = 0;
+    let pitch = 0;
+    let stepTimer = 0;
+    let tickTimer = 0;
+    let lastTime = performance.now();
+
+    // Mobile virtual joystick & look touch tracking
+    let joyMoveX = 0;
+    let joyMoveZ = 0;
+    let joyTouchId = null;
+    let joyCenter = { x: 0, y: 0 };
+    let lookTouchId = null;
+    let lastLookPos = { x: 0, y: 0 };
+
+    function resetPlayerToRoomA() {
+      camera.position.set(0, EYE_HEIGHT, 1.5);
+      yaw = 0;
+      pitch = 0;
+      camera.rotation.order = "YXZ";
+      camera.rotation.y = yaw;
+      camera.rotation.x = pitch;
+    }
+
+    function startNewGame() {
+      Sound.resume();
+      Sound.startHum();
+      Sound.setHumLevel(0.02);
+
+      state.phase = "playing";
+      state.level = 1;
+      state.timeLeft = 45 * 60;
+      state.inventory = [];
+      state.codesEntered = [];
+      state.hintsUsed = 0;
+      state.wrongAttempts = 0;
+      state.powerCut = false;
+      state.puzzleHintsShown = {};
+
+      roomLightA.intensity = 0.85;
+      roomLightB.intensity = 0.85;
+      ambientLight.intensity = 0.65;
+      hemiLight.intensity = 0.45;
+      scene.background = new THREE.Color(0x18221c);
+
+      // Reset doors & interactables
+      interactables.forEach(it => { it.solved = false; });
+      doors.forEach(d => {
+        d.isOpen = false;
+        d.lockedByPuzzle = d.id === "door_a_to_b" ? "puzzle_laptop_a" : null;
+        d.panel.material = d.lockedByPuzzle ? MAT.doorLocked : MAT.doorWood;
+        d.pivot.rotation.y = d.closedYaw;
+      });
+
+      resetPlayerToRoomA();
+      updateHUD();
+
+      setOverlay(el.startOverlay, false);
+      setOverlay(el.endOverlay, false);
+      setOverlay(el.pauseOverlay, false);
+      el.hud.style.display = "flex";
+      if (isMobile) el.joystickZone.classList.add("active-mobile");
+
+      showToast("Level 1: Last Night Before the Submission — Check the desk & sticky note!");
+      requestPointerLockSafe();
+    }
+
+    // Button listeners
+    el.startBtn.addEventListener("click", startNewGame);
+    el.playAgainBtn.addEventListener("click", startNewGame);
+    el.restartPauseBtn.addEventListener("click", startNewGame);
+    el.resumeBtn.addEventListener("click", resumeGame);
+    el.pauseBtn.addEventListener("click", () => {
+      Sound.click();
+      pauseGame();
+    });
+
+    el.muteBtn.addEventListener("click", () => {
+      Sound.resume();
+      Sound.setMuted(!Sound.isMuted());
+      updateHUD();
+    });
+
+    el.introContinueBtn.addEventListener("click", () => {
+      Sound.click();
+      setOverlay(el.introOverlay, false);
+      state.phase = "playing";
+      requestPointerLockSafe();
+    });
+
+    el.noteCloseBtn.addEventListener("click", closeNoteModal);
+    el.puzzleCloseBtn.addEventListener("click", closePuzzleModal);
+    el.puzzleSubmitBtn.addEventListener("click", submitPuzzleAnswer);
+    el.puzzleHintBtn.addEventListener("click", requestPuzzleHint);
+    el.puzzleInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submitPuzzleAnswer();
+    });
+
+    // Keyboard controls
+    window.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (e.code === "Escape") {
+        if (state.phase === "playing") {
+          pauseGame();
+        } else if (state.phase === "paused") {
+          resumeGame();
+        }
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      keys[e.code] = false;
+    });
+
+    // Desktop mouse look via Pointer Lock
+    window.addEventListener("mousemove", (e) => {
+      if (state.phase !== "playing") return;
+      if (document.pointerLockElement === canvas) {
+        const sensitivity = 0.0022;
+        yaw -= e.movementX * sensitivity;
+        pitch -= e.movementY * sensitivity;
+        pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, pitch));
+        camera.rotation.order = "YXZ";
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+      }
+    });
+
+    // Raycaster for looking at & clicking/tapping objects
+    const raycaster = new THREE.Raycaster();
+    let hoveredItem = null;
+
+    function updateRaycastHover() {
+      if (state.phase !== "playing") {
+        hoveredItem = null;
+        el.crosshair.classList.remove("active");
+        el.interactLabel.style.display = "none";
+        return;
+      }
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const meshes = interactables.map(i => i.mesh);
+      const hits = raycaster.intersectObjects(meshes, false);
+
+      hoveredItem = null;
+      if (hits.length > 0 && hits[0].distance <= 3.6) {
+        const hitMesh = hits[0].object;
+        hoveredItem = interactables.find(i => i.mesh === hitMesh) || null;
+      }
+
+      if (hoveredItem) {
+        el.crosshair.classList.add("active");
+        el.interactLabel.textContent = hoveredItem.label;
+        el.interactLabel.style.display = "block";
+      } else {
+        el.crosshair.classList.remove("active");
+        el.interactLabel.style.display = "none";
+      }
+    }
+
+    function triggerInteraction() {
+      if (state.phase !== "playing") return;
+      if (!isMobile && document.pointerLockElement !== canvas) {
+        requestPointerLockSafe();
+      }
+      if (!hoveredItem) return;
+
+      if (hoveredItem.kind === "note") {
+        openNoteModal(hoveredItem.title, hoveredItem.body);
+      } else if (hoveredItem.kind === "puzzle") {
+        if (hoveredItem.solved) {
+          Sound.click();
+          showToast("Already solved!");
+        } else {
+          openPuzzleModal(hoveredItem.id);
+        }
+      }
+    }
+
+    canvas.addEventListener("click", () => {
+      if (!isMobile) triggerInteraction();
+    });
+
+    // Mobile touch: virtual joystick + look drag + tap to interact
+    el.joystickZone.addEventListener("touchstart", (e) => {
+      Sound.resume();
+      const t = e.changedTouches[0];
+      joyTouchId = t.identifier;
+      const rect = el.joystickZone.getBoundingClientRect();
+      joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }, { passive: true });
+
+    el.joystickZone.addEventListener("touchmove", (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          const maxR = 38;
+          let dx = t.clientX - joyCenter.x;
+          let dy = t.clientY - joyCenter.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > maxR) {
+            dx = (dx / dist) * maxR;
+            dy = (dy / dist) * maxR;
+          }
+          el.joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+          joyMoveX = dx / maxR;
+          joyMoveZ = dy / maxR;
+        }
+      }
+    }, { passive: true });
+
+    function endJoystick(e) {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          joyTouchId = null;
+          joyMoveX = 0;
+          joyMoveZ = 0;
+          el.joystickKnob.style.transform = "translate(0px, 0px)";
+        }
+      }
+    }
+    el.joystickZone.addEventListener("touchend", endJoystick);
+    el.joystickZone.addEventListener("touchcancel", endJoystick);
+
+    let lookMoved = false;
+    canvas.addEventListener("touchstart", (e) => {
+      Sound.resume();
+      if (state.phase !== "playing") return;
+      for (const t of e.changedTouches) {
+        if (t.identifier !== joyTouchId && lookTouchId === null) {
+          lookTouchId = t.identifier;
+          lastLookPos = { x: t.clientX, y: t.clientY };
+          lookMoved = false;
+        }
+      }
+    }, { passive: true });
+
+    canvas.addEventListener("touchmove", (e) => {
+      if (state.phase !== "playing") return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) {
+          const dx = t.clientX - lastLookPos.x;
+          const dy = t.clientY - lastLookPos.y;
+          if (Math.abs(dx) > 3 || Math.abs(dy) > 3) lookMoved = true;
+          lastLookPos = { x: t.clientX, y: t.clientY };
+          const touchSens = 0.0045;
+          yaw -= dx * touchSens;
+          pitch -= dy * touchSens;
+          pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, pitch));
+          camera.rotation.order = "YXZ";
+          camera.rotation.y = yaw;
+          camera.rotation.x = pitch;
+        }
+      }
+    }, { passive: true });
+
+    canvas.addEventListener("touchend", (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) {
+          lookTouchId = null;
+          if (!lookMoved) {
+            updateRaycastHover();
+            triggerInteraction();
+          }
+        }
+      }
+    });
+
+    // Collision check helper (circle vs AABB)
+    function collidesAt(nx, nz) {
+      for (const b of colliders) {
+        const closestX = Math.max(b.minX, Math.min(nx, b.maxX));
+        const closestZ = Math.max(b.minZ, Math.min(nz, b.maxZ));
+        const distSq = (nx - closestX) ** 2 + (nz - closestZ) ** 2;
+        if (distSq < PLAYER_RADIUS ** 2) return true;
+      }
+      // Closed doorway blocker between Room A and Room B (x around 5, z in [-1.1, 1.1])
+      const doorAB = doors.find(d => d.id === "door_a_to_b");
+      if (doorAB && !doorAB.isOpen) {
+        const minX = 5 - 0.25, maxX = 5 + 0.25, minZ = -1.1, maxZ = 1.1;
+        const closestX = Math.max(minX, Math.min(nx, maxX));
+        const closestZ = Math.max(minZ, Math.min(nz, maxZ));
+        if ((nx - closestX) ** 2 + (nz - closestZ) ** 2 < PLAYER_RADIUS ** 2) return true;
+      }
+      return false;
+    }
+
+    // Tab visibility pause
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && state.phase === "playing") {
+        pauseGame();
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Main animation loop
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (state.phase === "playing") {
+        // Countdown timer
+        state.timeLeft -= dt;
+        if (state.timeLeft < 300) {
+          tickTimer += dt;
+          if (tickTimer >= 1) {
+            tickTimer -= 1;
+            Sound.tick();
+          }
+        }
+        if (state.timeLeft <= 0) {
+          state.timeLeft = 0;
+          updateHUD();
+          triggerLose("The 45:00 countdown ran out!");
+        } else {
+          updateHUD();
+        }
+
+        // Movement vector
+        let forward = 0;
+        let right = 0;
+        if (keys["KeyW"] || keys["ArrowUp"]) forward += 1;
+        if (keys["KeyS"] || keys["ArrowDown"]) forward -= 1;
+        if (keys["KeyD"] || keys["ArrowRight"]) right += 1;
+        if (keys["KeyA"] || keys["ArrowLeft"]) right -= 1;
+
+        if (isMobile) {
+          forward -= joyMoveZ;
+          right += joyMoveX;
+        }
+
+        const len = Math.hypot(forward, right);
+        if (len > 0.01) {
+          forward /= Math.max(1, len);
+          right /= Math.max(1, len);
+          const speed = 4.2;
+
+          const sinY = Math.sin(yaw);
+          const cosY = Math.cos(yaw);
+          // Forward direction in XZ plane for Three.js camera (-Z is forward at yaw=0)
+          const moveX = (-sinY * forward + cosY * right) * speed * dt;
+          const moveZ = (-cosY * forward - sinY * right) * speed * dt;
+
+          const nextX = camera.position.x + moveX;
+          if (!collidesAt(nextX, camera.position.z)) camera.position.x = nextX;
+
+          const nextZ = camera.position.z + moveZ;
+          if (!collidesAt(camera.position.x, nextZ)) camera.position.z = nextZ;
+
+          stepTimer += dt;
+          if (stepTimer >= 0.45) {
+            stepTimer = 0;
+            Sound.step();
+          }
+        } else {
+          stepTimer = 0.35; // Ready for a crisp step right when movement starts
+        }
+
+        updateRaycastHover();
+      }
+
+      // Smooth door swing animations
+      for (const d of doors) {
+        const targetYaw = d.isOpen ? d.openYaw : d.closedYaw;
+        d.pivot.rotation.y += (targetYaw - d.pivot.rotation.y) * Math.min(1, dt * 7);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // Build Stage 1 world and start render loop
+    buildLevel1Rooms();
+    resetPlayerToRoomA();
+    updateHUD();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
