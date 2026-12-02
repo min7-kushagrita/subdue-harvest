@@ -55,22 +55,12 @@ The game mixes relatable hostel humour with puzzles drawn from first-year engine
 
 - Built entirely as a **single HTML file** (`index.html`): no frameworks, no build tools, no installs
 - The styling (CSS) and game logic (JavaScript) are written inside that same HTML file, which is how browsers run interactive pages
-- [Three.js](https://threejs.org/) r128, added with one script tag from cdnjs, for 3D graphics
 - Browser built-ins for sound (Web Audio API) and mouse look (Pointer Lock API)
 
 ## Getting started
 
 1. Download or clone this repository.
 2. Open `index.html` in a modern browser (Chrome, Edge, Firefox or Safari).
-3. An internet connection is needed the first time to load Three.js from the CDN.
-
-To run it from a local server instead:
-
-```bash
-python -m http.server 8000
-```
-
-Then open `http://localhost:8000` in your browser.
 
 ## Project structure
 
@@ -82,12 +72,6 @@ Then open `http://localhost:8000` in your browser.
 
 Inside `index.html` the code is split into commented sections: setup, sound module, helper functions, room builders, puzzle data, UI and game loop.
 
-## Customising the game
-
-- **Puzzles and clues:** edit the puzzle data section to change questions, answers and hints.
-- **Timer and penalties:** change the countdown, hint cost and wrong-code cost constants near the top of the script.
-- **Your own hostel:** swap the room names, menu items, door numbers and in-jokes for ones from your own college.
-
 ## Roadmap
 
 - [ ] More puzzles per space
@@ -96,9 +80,6 @@ Inside `index.html` the code is split into commented sections: setup, sound modu
 - [ ] Leaderboard for fastest escapes
 - [ ] Multiplayer or co-op mode
 
-## Credits
-
-Created by [Your Name]. Story, puzzles and design by the project team.
 
 ## License
 
